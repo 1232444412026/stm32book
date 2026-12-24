@@ -1,0 +1,30 @@
+# Keil MDK 编译产物
+Objects/
+Listings/
+DebugConfig/
+RTE/
+*.o
+*.d
+*.crf
+*.axf
+*.lnp
+*.map
+*.dep
+*.htm
+*.iex
+*.hex.md5
+*.uvguix.*
+*.bak
+*.scvd
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 打包文件
+*.zip
+*.7z
+*.rar

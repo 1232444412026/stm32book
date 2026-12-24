@@ -1,0 +1,27 @@
+/* USER CODE BEGIN Header */
+/**
+  ******************************************************************************
+  * @file    dma.h
+  * @brief   DMA1 ³õÊ¼»¯ÉùÃ÷
+  ******************************************************************************
+  */
+/* USER CODE END Header */
+
+#ifndef __DMA_H
+#define __DMA_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include "main.h"
+
+extern DMA_HandleTypeDef hdma_usart1_rx;
+
+void MX_DMA_Init(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* __DMA_H */
