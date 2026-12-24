@@ -1,0 +1,212 @@
+/**
+  ******************************************************************************
+  * @file    wifi_test.c
+  * @brief   ESP-07S AT ָ������
+  *
+  * ���ڷ��䣨��� 11 ��������һ�£���
+  *   USART2 PA2/PA3 -> ���� ST-Link ���⴮�ڣ����� printf
+  *   USART1 PA9/PA10 -> ESP-07S������ AT ָ��
+  *
+  * ���˵����
+  *   - USART1 �õ��ֽ��жϽ��գ������λ����������Թ���Խ��Խ�ɿ���
+  *   - ÿ��ָ��ȴ������ַ����� ERROR/FAIL����ʱ����ʧ�ܣ�
+  *   - ģ�鷵�ص�ÿ���ֽڶ�ת���� USART2������ֱ�ӿ��� AT Ӧ��
+  ******************************************************************************
+  */
+#include "wifi_test.h"
+#include "usart.h"
+#include <stdio.h>
+#include <string.h>
+
+#define RING_SIZE   512U
+#define RESP_SIZE   512U
+
+static volatile uint8_t  s_ring[RING_SIZE];
+static volatile uint16_t s_head = 0U;
+static volatile uint16_t s_tail = 0U;
+
+static uint8_t  s_rx_byte;              /* ���ֽ��жϽ����ݴ� */
+static char     s_resp[RESP_SIZE];      /* ���һ��ָ�������Ӧ�� */
+static uint16_t s_resp_len = 0U;
+static uint8_t  s_fail = 0U;
+
+/* ---------------- ���λ����� ---------------- */
+
+static void Ring_Push(uint8_t b)
+{
+    uint16_t next = (uint16_t)((s_head + 1U) % RING_SIZE);
+    if (next != s_tail)                 /* ���˾Ͷ��������ֽ� */
+    {
+        s_ring[s_head] = b;
+        s_head = next;
+    }
+}
+
+static uint8_t Ring_Pop(uint8_t *b)
+{
+    if (s_head == s_tail)
+    {
+        return 0U;
+    }
+    *b = s_ring[s_tail];
+    s_tail = (uint16_t)((s_tail + 1U) % RING_SIZE);
+    return 1U;
+}
+
+/* ---------------- �����ж� ---------------- */
+
+void WIFI_Test_Init(void)
+{
+    HAL_UART_Receive_IT(&huart1, &s_rx_byte, 1U);
+}
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance == USART1)
+    {
+        Ring_Push(s_rx_byte);
+        HAL_UART_Receive_IT(&huart1, &s_rx_byte, 1U);   /* �������¹��� */
+    }
+}
+
+/* ---------------- Ӧ��ȴ� ---------------- */
+
+/* �� timeout �ڵȴ� expect ���֣��յ� ERROR/FAIL �������� 0 */
+static uint8_t ESP_WaitFor(const char *expect, uint32_t timeout)
+{
+    uint32_t start = HAL_GetTick();
+    uint8_t  b;
+
+    s_resp_len = 0U;
+    s_resp[0] = '\0';
+
+    while ((HAL_GetTick() - start) < timeout)
+    {
+        while (Ring_Pop(&b) != 0U)
+        {
+            printf("%c", (char)b);                  /* ת�������Դ��� */
+
+            if (s_resp_len < (RESP_SIZE - 1U))
+            {
+                s_resp[s_resp_len] = (char)b;
+                s_resp_len++;
+                s_resp[s_resp_len] = '\0';
+            }
+
+            if (strstr(s_resp, expect) != NULL)
+            {
+                return 1U;
+            }
+            if (strstr(s_resp, "ERROR") != NULL || strstr(s_resp, "FAIL") != NULL)
+            {
+                return 0U;
+            }
+        }
+    }
+    return 0U;
+}
+
+/* ����һ�� AT ָ��Զ��� \r\n�����ȴ�Ӧ�� */
+static uint8_t ESP_Cmd(const char *cmd, const char *expect, uint32_t timeout)
+{
+    printf("\r\n>> %s\r\n", cmd);
+    HAL_UART_Transmit(&huart1, (uint8_t *)cmd, (uint16_t)strlen(cmd), 1000U);
+    HAL_UART_Transmit(&huart1, (uint8_t *)"\r\n", 2U, 100U);
+    return ESP_WaitFor(expect, timeout);
+}
+
+static void Print_Result(const char *name, uint8_t ok)
+{
+    printf("[%s]  %s\r\n", name, (ok != 0U) ? "PASS" : "FAIL");
+    if (ok == 0U)
+    {
+        s_fail++;
+    }
+}
+
+/* ---------------- ���������� ---------------- */
+
+void WIFI_Test_RunAll(void)
+{
+    uint8_t ok;
+    uint8_t wifi_ok = 0U;
+
+    s_fail = 0U;
+
+    printf("\r\n===== ESP-07S WiFi Test Begin =====\r\n");
+
+    /* 1) ģ������ */
+    ok = ESP_Cmd("AT", "OK", 1000U);
+    Print_Result("AT", ok);
+    if (ok == 0U)
+    {
+        printf("\r\nģ����Ӧ�𣬰�˳���飺\r\n");
+        printf("  1. 3.3V �����Ƿ��������ֵ 300mA��\r\n");
+        printf("  2. EN �Ƿ�� 3.3V��GND �Ƿ񹲵�\r\n");
+        printf("  3. PA9(MCU TX)->ESP RX��PA10(MCU RX)<-ESP TX\r\n");
+        printf("  4. ģ�鲨�����Ƿ�Ϊ 115200\r\n");
+        return;
+    }
+
+    /* 2) �̼��汾 */
+    ok = ESP_Cmd("AT+GMR", "OK", 2000U);
+    Print_Result("AT+GMR", ok);
+    printf("---- ģ��汾��Ϣ ----\r\n%s\r\n", s_resp);
+
+    /* 3) Station ģʽ */
+    ok = ESP_Cmd("AT+CWMODE=1", "OK", 2000U);
+    Print_Result("AT+CWMODE=1", ok);
+
+    /* 4) �����ȵ㣨��ʱ�����ʱ�� 20s�� */
+    ok = ESP_Cmd("AT+CWJAP=\"" WIFI_SSID "\",\"" WIFI_PASS "\"", "OK", 20000U);
+    Print_Result("AT+CWJAP", ok);
+    wifi_ok = ok;
+
+    if (wifi_ok == 0U)
+    {
+        printf("\r\n����ʧ�ܣ����޸� wifi_test.h �еģ�\r\n");
+        printf("  #define WIFI_SSID \"����ȵ���\"\r\n");
+        printf("  #define WIFI_PASS \"�������\"\r\n");
+        printf("ע��ģ��ֻ֧�� 2.4GHz �ȵ㡣\r\n");
+    }
+
+    /* 5) �鿴 IP */
+    if (wifi_ok != 0U)
+    {
+        ok = ESP_Cmd("AT+CIFSR", "OK", 2000U);
+        Print_Result("AT+CIFSR", ok);
+        printf("---- IP ��Ϣ ----\r\n%s\r\n", s_resp);
+
+        /* 6) ������ͨ�� */
+        ok = ESP_Cmd("AT+PING=\"" WIFI_PING_HOST "\"", "OK", 6000U);
+        Print_Result("AT+PING", ok);
+    }
+
+    printf("\r\n===== ���: %s��ʧ�� %u �=====\r\n",
+           (s_fail == 0U) ? "ALL PASS" : "FAIL", (unsigned)s_fail);
+
+    if (s_fail == 0U)
+    {
+        printf("LD2 ����WiFi ģ�鹤��������\r\n");
+    }
+    else
+    {
+        printf("LD2 ÿ 200ms ��˸����ʾ����ʧ����� B1 ���ز⡣\r\n");
+    }
+}
+
+/* ����ʱ��ģ�������ϱ�������ת�������Կ� */
+void WIFI_Bridge_Poll(void)
+{
+    uint8_t b;
+
+    while (Ring_Pop(&b) != 0U)
+    {
+        printf("%c", (char)b);
+    }
+}
+
+uint8_t WIFI_Test_GetFailCount(void)
+{
+    return s_fail;
+}
