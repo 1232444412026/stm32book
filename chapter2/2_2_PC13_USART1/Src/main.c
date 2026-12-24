@@ -1,0 +1,181 @@
+/**
+  ******************************************************************************
+  * @file    main.c
+  * @brief   NUCLEO-F103RB ???????????PA5 (LD2) 500ms ???
+  *          PC13 (B1) ?????????USART1 9600bps ?????????
+  ******************************************************************************
+  */
+
+/* ???? ------------------------------------------------------------------*/
+#include "main.h"
+#include <string.h>
+
+/* ??§Ò??? ------------------------------------------------------------------*/
+UART_HandleTypeDef huart1;
+
+/* ??§Ü??????? ------------------------------------------------------------*/
+void SystemClock_Config(void);
+static void MX_GPIO_Init(void);
+static void MX_USART1_UART_Init(void);
+static void SendString(const char *str);
+
+/**
+  * @brief  ??????
+  * @param  ??
+  * @retval ??
+  */
+int main(void)
+{
+  /* HAL ???????????? Flash ?????SysTick 1ms ?????NVIC ????????? */
+  HAL_Init();
+
+  /* ??????????SYSCLK = 64 MHz */
+  SystemClock_Config();
+
+  /* ????? GPIO??PA5 ??????????? LD2??PC13 ?????????? B1 */
+  MX_GPIO_Init();
+
+  /* ????? USART1??9600bps??8 ¦Ë?????1 ¦Ë??¦Ë????§µ?? */
+  MX_USART1_UART_Init();
+
+  /* ??????????????? */
+  SendString("USART1 ready, 9600bps 8N1\r\n");
+
+  /* ????? */
+  while (1)
+  {
+    /* ??? PA5??? LD2 ? 500ms ?????? */
+    HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5);
+    HAL_Delay(500);
+
+    /* ??? PC13 ???????????
+       B1 ????? PC13 ??????????????????????? */
+    if (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_13) == GPIO_PIN_RESET)
+    {
+      SendString("B1 pressed\r\n");
+    }
+    else
+    {
+      SendString("B1 released\r\n");
+    }
+  }
+}
+
+/**
+  * @brief  GPIO ?????????
+  * @param  ??
+  * @retval ??
+  */
+static void MX_GPIO_Init(void)
+{
+  GPIO_InitTypeDef GPIO_InitStruct = {0};
+
+  /* ??? GPIOA ?? GPIOC ?????? */
+  __HAL_RCC_GPIOA_CLK_ENABLE();
+  __HAL_RCC_GPIOC_CLK_ENABLE();
+
+  /* ???? PA5??????????????????? LD2 */
+  GPIO_InitStruct.Pin   = GPIO_PIN_5;
+  GPIO_InitStruct.Mode  = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull  = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH;
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+
+  /* ???? PC13????????????????? B1 ???? */
+  GPIO_InitStruct.Pin   = GPIO_PIN_13;
+  GPIO_InitStruct.Mode  = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Pull  = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
+
+  /* ????????????LD2 ?????? */
+  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
+}
+
+/**
+  * @brief  USART1 ?????????
+  * @note   PA9 = USART1_TX???????????????
+  *         PA10 = USART1_RX??????????
+  *         ?? HAL_UART_MspInit ???????????????????
+  * @param  ??
+  * @retval ??
+  */
+static void MX_USART1_UART_Init(void)
+{
+  huart1.Instance          = USART1;
+  huart1.Init.BaudRate     = 9600;
+  huart1.Init.WordLength   = UART_WORDLENGTH_8B;
+  huart1.Init.StopBits     = UART_STOPBITS_1;
+  huart1.Init.Parity       = UART_PARITY_NONE;
+  huart1.Init.Mode         = UART_MODE_TX_RX;
+  huart1.Init.HwFlowCtl    = UART_HWCONTROL_NONE;
+  huart1.Init.OverSampling = UART_OVERSAMPLING_16;
+  if (HAL_UART_Init(&huart1) != HAL_OK)
+  {
+    /* ???????????????????? */
+    while (1);
+  }
+}
+
+/**
+  * @brief  ??? USART1 ???????????????????
+  * @param  str: ?? '\0' ??¦Â???????
+  * @retval ??
+  */
+static void SendString(const char *str)
+{
+  HAL_UART_Transmit(&huart1, (uint8_t *)str, strlen(str), HAL_MAX_DELAY);
+}
+
+/**
+  * @brief  ????????¨²???
+  *         SYSCLK = 64 MHz, HCLK = 64 MHz, PCLK1 = 32 MHz, PCLK2 = 64 MHz
+  * @param  ??
+  * @retval ??
+  */
+void SystemClock_Config(void)
+{
+  RCC_ClkInitTypeDef clkinitstruct = {0};
+  RCC_OscInitTypeDef oscinitstruct = {0};
+
+  /* ???? PLL??PLLCLK = (HSI / 2) * PLLMUL = (8 / 2) * 16 = 64 MHz */
+  oscinitstruct.OscillatorType      = RCC_OSCILLATORTYPE_HSI;
+  oscinitstruct.HSEState            = RCC_HSE_OFF;
+  oscinitstruct.LSEState            = RCC_LSE_OFF;
+  oscinitstruct.HSIState            = RCC_HSI_ON;
+  oscinitstruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
+  oscinitstruct.HSEPredivValue      = RCC_HSE_PREDIV_DIV1;
+  oscinitstruct.PLL.PLLState        = RCC_PLL_ON;
+  oscinitstruct.PLL.PLLSource       = RCC_PLLSOURCE_HSI_DIV2;
+  oscinitstruct.PLL.PLLMUL          = RCC_PLL_MUL16;
+  if (HAL_RCC_OscConfig(&oscinitstruct) != HAL_OK)
+  {
+    while (1);
+  }
+
+  /* ??? PLL ??????????????? HCLK/PCLK1/PCLK2 ?????? */
+  clkinitstruct.ClockType      = (RCC_CLOCKTYPE_SYSCLK | RCC_CLOCKTYPE_HCLK |
+                                  RCC_CLOCKTYPE_PCLK1  | RCC_CLOCKTYPE_PCLK2);
+  clkinitstruct.SYSCLKSource   = RCC_SYSCLKSOURCE_PLLCLK;
+  clkinitstruct.AHBCLKDivider  = RCC_SYSCLK_DIV1;
+  clkinitstruct.APB2CLKDivider = RCC_HCLK_DIV1;
+  clkinitstruct.APB1CLKDivider = RCC_HCLK_DIV2;
+  if (HAL_RCC_ClockConfig(&clkinitstruct, FLASH_LATENCY_2) != HAL_OK)
+  {
+    while (1);
+  }
+}
+
+#ifdef  USE_FULL_ASSERT
+/**
+  * @brief  ???? assert_param ?????????????????????§Ü?
+  * @param  file: ?????????
+  * @param  line: ??????§Ü?
+  * @retval ??
+  */
+void assert_failed(uint8_t *file, uint32_t line)
+{
+  while (1);
+}
+#endif
+
+/************************ (C) COPYRIGHT STMicroelectronics *****END OF FILE****/

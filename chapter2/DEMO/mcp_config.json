@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "keil-embedded": {
+      "command": "python",
+      "args": [
+        "d:\\HAL_TraeCode_Book\\chapter2\\DEMO\\keil_mcp_server.py"
+      ]
+    }
+  }
+}
