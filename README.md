@@ -20,36 +20,33 @@ chapter10/  TRAE AI 全流程开发示例
 chapter11/  综合项目：智能环境监测站（裸机 + FreeRTOS）
 ```
 
-每个工程通常包含：
+每个工程都是完整的 STM32CubeMX 工程，克隆后无需补文件即可直接编译：
 
 ```
 <工程目录>/
-├── Core/Inc, Core/Src     用户代码（HAL 初始化、main.c、外设驱动）
-├── MDK-ARM/*.uvprojx      Keil MDK 工程文件
-├── *.ioc                  STM32CubeMX 工程配置
-└── MDK-ARM/<target>/*.hex 已编译固件（部分工程）
+├── Src/, Inc/               用户代码（main.c、外设初始化、自定义驱动）
+├── Drivers/                 CMSIS 与 STM32F1xx_HAL_Driver 完整源码
+├── MDK-ARM/*.uvprojx        Keil MDK 工程文件
+├── *.ioc                    STM32CubeMX 工程配置
+└── MDK-ARM/<target>/*.hex   已编译固件（部分工程）
 ```
 
-> 为了让仓库保持轻量，**Drivers/ 与 Middlewares/ 未入库**（CubeMX 生成的标准库代码，
-> 各工程内容相同）。按下节步骤重新生成即可，不影响代码阅读。
+> 为控制仓库体积，仅排除了三类非源码内容：编译中间产物（`Objects/`、`Listings/`、
+> `RTE/`、`DebugConfig/`）、CMSIS DSP 预编译库（`*.lib` / `*.a`，本教材未使用）、
+> 以及配图/视频/CHM 文档。**所有 `.c` / `.h` / `.s` 源码与工程配置均已入库。**
 
 ## 快速开始
 
-### 1. 补齐 Drivers（二选一）
-
-- **方式 A（推荐）**：用 STM32CubeMX 打开工程根目录下的 `.ioc` 文件，点击
-  `Project → Generate Code`，会自动生成 `Drivers/`、`Core/` 缺失部分。
-- **方式 B**：从 ST 官网下载 `STM32CubeF1` 固件包，把其中的
-  `Drivers/STM32F1xx_HAL_Driver` 与 `Drivers/CMSIS` 复制到对应工程根目录。
-
-### 2. 编译
+### 1. 编译
 
 用 **Keil MDK-Arm 5.x**（需安装 STM32F1 Device Pack）打开
 `MDK-ARM/*.uvprojx`，按 `F7` 编译。
 
+如需重新生成工程，也可用 STM32CubeMX 打开 `.ioc` 后点击 `Project → Generate Code`。
+
 > 使用 `printf` 的工程请在 `Options → Target` 勾选 **Use MicroLIB**，否则程序会卡在半主机。
 
-### 3. 烧录
+### 2. 烧录
 
 - **网页一键烧录**：打开上面的在线实验平台 → 进入对应实验 → 「上机烧录」→ 选择
   `NODE_F103RB` 磁盘，浏览器会把固件直接写入开发板。
